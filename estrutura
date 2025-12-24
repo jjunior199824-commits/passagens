@@ -11,3 +11,146 @@ milhas-alerta/
 └── .github/
     └── workflows/
         └── run.yml
+LIMITES = {
+    "smiles": 35000,
+    "latam": 30000,
+    "azul": 28000
+}
+EMAIL_REMETENTE = "seuemail@gmail.com"
+EMAIL_DESTINO = "seuemail@gmail.com"
+
+NOME_PLANILHA = "Alerta Milhas"
+ABA_PLANILHA = "historico"
+def buscar_smiles():
+    return {
+        "programa": "Smiles",
+        "origem": "GRU",
+        "destino": "CUR",
+        "data_voo": "15/03/2026",
+        "milhas": 32500,
+        "taxas": 120,
+        "link": "https://www.smiles.com.br"
+    }
+def buscar_latam():
+    return {
+        "programa": "LATAM Pass",
+        "origem": "BSB",
+        "destino": "MIA",
+        "data_voo": "20/04/2026",
+        "milhas": 28000,
+        "taxas": 150,
+        "link": "https://www.latam.com"
+    }
+def buscar_azul():
+    return {
+        "programa": "Azul Fidelidade",
+        "origem": "CNF",
+        "destino": "LIS",
+        "data_voo": "10/05/2026",
+        "milhas": 29000,
+        "taxas": 180,
+        "link": "https://www.voeazul.com.br"
+    }
+import gspread
+from oauth2client.service_account import ServiceAccountCredentials
+from datetime import datetime
+from config import NOME_PLANILHA, ABA_PLANILHA
+
+def salvar_no_sheets(dados):
+    scope = [
+        "https://spreadsheets.google.com/feeds",
+        "https://www.googleapis.com/auth/drive"
+    ]
+
+    creds = ServiceAccountCredentials.from_json_keyfile_name(
+        "credentials.json", scope
+    )
+    client = gspread.authorize(creds)
+
+    sheet = client.open(NOME_PLANILHA).worksheet(ABA_PLANILHA)
+
+    sheet.append_row([
+        datetime.now().strftime("%d/%m/%Y %H:%M"),
+        dados["programa"],
+        dados["origem"],
+        dados["destino"],
+        dados["data_voo"],
+        dados["milhas"],
+        dados["taxas"],
+        dados["link"]
+    ])
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from config import EMAIL_REMETENTE, EMAIL_DESTINO
+
+def enviar_email(dados):
+    msg = MIMEMultipart()
+    msg["From"] = EMAIL_REMETENTE
+    msg["To"] = EMAIL_DESTINO
+    msg["Subject"] = "✈️ Alerta de Milhas"
+
+    corpo = f"""
+Programa: {dados['programa']}
+Origem: {dados['origem']}
+Destino: {dados['destino']}
+Data: {dados['data_voo']}
+Milhas: {dados['milhas']}
+Taxas: R$ {dados['taxas']}
+
+Emitir agora:
+{dados['link']}
+"""
+
+    msg.attach(MIMEText(corpo, "plain"))
+
+    server = smtplib.SMTP("smtp.gmail.com", 587)
+    server.starttls()
+    server.login(EMAIL_REMETENTE, "SENHA_DO_APP")
+    server.send_message(msg)
+    server.quit()
+from programs.smiles import buscar_smiles
+from programs.latam import buscar_latam
+from programs.azul import buscar_azul
+from config import LIMITES
+from sheets import salvar_no_sheets
+from email_sender import enviar_email
+
+def processar(dados, limite):
+    salvar_no_sheets(dados)
+    if dados["milhas"] <= limite:
+        enviar_email(dados)
+
+def main():
+    processar(buscar_smiles(), LIMITES["smiles"])
+    processar(buscar_latam(), LIMITES["latam"])
+    processar(buscar_azul(), LIMITES["azul"])
+
+if __name__ == "__main__":
+    main()
+gspread
+oauth2client
+name: Alerta de Milhas
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+    - cron: "0 18 * * *"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v3
+
+      - name: Configurar Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Rodar script
+        run: python main.py
