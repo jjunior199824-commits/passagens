@@ -1,0 +1,13 @@
+milhas-alerta/
+├── main.py
+├── config.py
+├── email_sender.py
+├── sheets.py
+├── requirements.txt
+├── programs/
+│   ├── smiles.py
+│   ├── latam.py
+│   └── azul.py
+└── .github/
+    └── workflows/
+        └── run.yml
